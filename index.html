@@ -466,7 +466,7 @@
   <div class="mn-sec">
     <div class="mn-h">3. 알림 1건이 처리되는 순서 (①~⑨)</div>
     <ol class="mn-ol">
-      <li><b>노션</b>에서 새 주문 페이지에 납품형태를 「택배 발송」으로 입력.</li>
+      <li><b>노션</b>에서 새 주문 페이지에 납품형태를 「택배 발송」 또는 「택배 제2배송처」로 입력. (어느 쪽이든 똑같은 절차로 자동 체크 → Slack 알림 → 카드 등록까지 진행)</li>
       <li><b>타이머 A</b>가 1분 안에 발견 → <b>택배발송 ✅ 자동 체크</b>.</li>
       <li><b>타이머 B</b>가 그 페이지를 읽음 → <code>sendOnePage_</code> 시작.</li>
       <li>입출고 DB에서 <b>연락처 1 / 주소 / 지번주소</b>를 먼저 읽음.</li>
@@ -502,7 +502,7 @@
   <div class="mn-sec">
     <div class="mn-h">5. Slack 메시지는 이렇게 생겼어요</div>
     <pre class="mn-pre">🚚 [ 택배 발송 요청 ]
-📦 납품형태 : 택배 발송
+📦 납품형태 : 택배 발송  (「택배 제2배송처」인 건도 같은 모양)
 ━━━━━━━━━━━━━━━━━━━━━━
 
 🏢 거래처        (코드블록 → 탭하면 복사)
@@ -589,7 +589,7 @@
   <div class="mn-sec">
     <div class="mn-h">10. 뭔가 이상할 때 확인 순서</div>
     <ol class="mn-ol">
-      <li><b>Slack 알림이 안 와요</b> → 노션에서 ① 납품형태가 정확히 「택배 발송」인지 ② 택배발송 ✅ 가 켜졌는지 ③ Slack전송완료에 도장이 남아있지 않은지 확인.</li>
+      <li><b>Slack 알림이 안 와요</b> → 노션에서 ① 납품형태가 「택배 발송」 또는 「택배 제2배송처」인지 (띄어쓰기 차이는 무관) ② 택배발송 ✅ 가 켜졌는지 ③ Slack전송완료에 도장이 남아있지 않은지 확인.</li>
       <li><b>카드가 안 보여요</b> → 납품요청일이 어제~내일인지, 납품일자가 채워져 있지는 않은지 확인. (납품일자를 비우면 다시 나타남)</li>
       <li><b>연락처·주소가 “-”</b> → <code>testSecondDestLookup</code> 실행. 로그에 “찾지 못함”이 뜨면 ① GAS 통합에 그 DB를 <b>연결(공유)</b>했는지 ② 그 업체 이름이 DB의 거래처명과 <b>똑같이</b> 적혀 있는지 확인.</li>
       <li><b>토큰 오류</b> → GAS에서 <code>setupPwaToken</code> 실행해 나온 값을 웹앱에 다시 입력.</li>
@@ -613,7 +613,7 @@
     </div>
   </div>
 
-  <div class="mn-foot">문서 버전 v6.0 · 대상 코드 : GAS v4.1 + 택배 카드 v6.0</div>
+  <div class="mn-foot">문서 버전 v6.0 · 대상 코드 : GAS v4.3 + 택배 카드 v6.0</div>
 
 </div>
 
@@ -631,7 +631,7 @@
   // ==========================================================
 
   const GAS_API_URL =
-    "https://script.google.com/macros/s/AKfycbx6T8khLhyKfyjwfF_1iHYkMBufniBR_Xb9-X2pmFVkuBtwh_76smBoi8lmj9znwim-Zw/exec";
+    "https://script.google.com/macros/s/AKfycbzSCqfLQEiUBR_W4bpd8f_oLFU7DqnEBYwjT2MPlE5OC7wKU_KehvqtebwzrbygPY6RHw/exec";
 
 
   // ==========================================================
@@ -1561,6 +1561,7 @@
 </script>
 
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/v31edd6df95cf4e85bb4c19e7a9bdbcba1788362987495" integrity="sha512-iIg7k2xntmwu6/uSb5tpc/hySgZc4eoL31yB29W6tJFo2akwjPWcEqnCEdJvGexCL0KEQwVYv5BlowfhVz26hg==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
