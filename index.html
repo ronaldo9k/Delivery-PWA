@@ -127,6 +127,20 @@
 
     .refresh-btn:active { transform: scale(0.98); }
 
+    /* ⭐ v6.1 [추가] 실시간 확인 실패 경고 박스 */
+    .live-warn {
+      display: none;
+      margin: 10px 0 0;
+      padding: 11px 13px;
+      background: rgba(255, 152, 0, 0.14);
+      border: 1px solid rgba(255, 152, 0, 0.55);
+      border-radius: 12px;
+      color: #ffb74d;
+      font-size: 12px;
+      line-height: 1.55;
+      text-align: center;
+    }
+
     .token-box {
       background: #1c1c1c; border: 1px solid #333;
       border-radius: 14px; padding: 15px; margin-bottom: 15px;
@@ -372,9 +386,11 @@
     불러오는 중...
   </div>
 
-  <button class="refresh-btn" onclick="loadShippingCards()">
+  <button class="refresh-btn" onclick="loadShippingCards({fresh:true})">
     🔄 새로고침
   </button>
+
+  <div id="liveWarn" class="live-warn"></div>
 
   <div class="hint">
     🚩 <b>제2배송지</b>가 있는 건은 카드 맨 위에 <b>금색 박스</b>로
@@ -458,7 +474,7 @@
 
     <div class="mn-card">
       <div class="mn-card-t">③ 사람 손 — 웹앱 새로고침</div>
-      <div class="mn-p">택배 카드에서 <b>🔄 새로고침</b>을 누르면 <code>doGet</code> → <code>getRecentShippingCards_</code> 가 실행되어 이력 시트를 읽어 카드로 보여줍니다.</div>
+      <div class="mn-p"><b>🔄 새로고침</b>을 누르면 이력 시트를 민약으로 읽고, 노션 「입출고 DB」를 <b>딱 1번</b> 조회해 <b>최신값·삭제여부</b>를 대조한 뒤 카드로 보여줍니다. 노션을 <b>수정·전송하지는 않습니다</b>.</div>
       <div class="mn-note">이때 <b>PWA 접속 토큰</b>(<code>PWA_ACCESS_TOKEN</code>)이 맞아야만 데이터를 줍니다. 틀리면 “접근 권한이 없습니다.”</div>
     </div>
   </div>
@@ -631,7 +647,7 @@
   // ==========================================================
 
   const GAS_API_URL =
-    "https://script.google.com/macros/s/AKfycbyLYqTKEiaSd3DXnuyLwsl_qexiz-E1pW8K4M-LOnkaV7HU-BHYHbcVYcbDrQjA1YQUKQ/exec";
+    "https://script.google.com/macros/s/AKfycbzmFgKWMQReQBy0SK_x_kRWpCP_avxwpXitYMMMUzFx77mfqp24uN2ik605hot4voWEFQ/exec";
 
 
   // ==========================================================
@@ -841,7 +857,26 @@
   // ⭐ 택배 데이터 가져오기 (JSONP)
   // ==========================================================
 
-  function loadShippingCards() {
+  // ==========================================================
+  // ⭐ v6.1 [개선] 새로고침 제어 상태
+  //    · fresh : 🔄 버튼 → 노션을 새로 조회 (서버 캐시 무시)
+  //    · auto  : 화면 복귀 → 30초에 1번만 자동 실행
+  // ==========================================================
+
+  let loadTicket_ = 0;
+  let loadInFlight_ = false;
+  let lastFreshAt_ = 0;
+  let lastAutoAt_ = 0;
+
+  const FRESH_THROTTLE_MS = 3000;
+  const AUTO_THROTTLE_MS = 30000;
+
+
+  function loadShippingCards(opts) {
+
+    const options = opts || {};
+    const isFresh = options.fresh === true;
+    const isAuto  = options.auto === true;
 
     const token = getToken();
 
@@ -852,33 +887,74 @@
       return;
     }
 
+    const now = Date.now();
+
+    // 연타 방지 : 🔄 를 3초 안에 여러 번 눌러도 노션은 1번만 조회
+    if (isFresh && (now - lastFreshAt_) < FRESH_THROTTLE_MS) {
+      return;
+    }
+
+    // 화면 복귀 자동 실행 : 30초에 1번만
+    if (isAuto && (now - lastAutoAt_) < AUTO_THROTTLE_MS) {
+      return;
+    }
+
+    // 이미 불러오는 중이면 무시 (중복 요촱 방지)
+    if (loadInFlight_) {
+      return;
+    }
+
+    if (isFresh) lastFreshAt_ = now;
+    if (isAuto)  lastAutoAt_  = now;
+
+    const myTicket = ++loadTicket_;
+    loadInFlight_ = true;
 
     document.getElementById("status").textContent =
-      "📦 택배 발송 정보를 불러오는 중...";
+      isFresh
+        ? "🔄 노션 실시간 정보를 확인하는 중..."
+        : "📦 택배 발송 정보를 불러오는 중...";
 
 
     document.getElementById("cards").innerHTML =
       '<div class="loading">잠시만 기다려주세요...</div>';
 
+    // 응답이 영원히 안 오면 25초 뒤 자동 해제 (화면 잠금 방지)
+    setTimeout(function() {
+      if (myTicket === loadTicket_ && loadInFlight_) {
+        loadInFlight_ = false;
+      }
+    }, 25000);
+
 
     const callbackName = "prozymePwaCallback_" + Date.now();
+
+    const finish = function() {
+
+      if (myTicket === loadTicket_) {
+        loadInFlight_ = false;
+      }
+
+      delete window[callbackName];
+
+      const el = document.getElementById(callbackName);
+
+      if (el) {
+        el.remove();
+      }
+
+    };
 
 
     window[callbackName] = function(result) {
 
       try {
 
-        renderCards(result);
+        renderCards(result, isFresh);
 
       } finally {
 
-        delete window[callbackName];
-
-        const script = document.getElementById(callbackName);
-
-        if (script) {
-          script.remove();
-        }
+        finish();
 
       }
 
@@ -894,20 +970,19 @@
       + "?action=shippingCards"
       + "&key=" + encodeURIComponent(token)
       + "&callback=" + encodeURIComponent(callbackName)
-      + "&t=" + Date.now();   // ⭐ 항상 최신 데이터 (캐시 안 씀)
+      + "&fresh=" + (isFresh ? "1" : "0")
+      + "&t=" + Date.now();   // ⭐ 항상 최신 데이터 (캐시 안 쓸)
 
 
     script.onerror = function() {
+
+      finish();
 
       document.getElementById("status").textContent =
         "❌ GAS 연결에 실패했습니다.";
 
       document.getElementById("cards").innerHTML =
         '<div class="empty">GAS 웹앱 연결을 확인해주세요.</div>';
-
-      delete window[callbackName];
-
-      script.remove();
 
     };
 
@@ -918,10 +993,30 @@
 
 
   // ==========================================================
+  // ⭐ v6.1 [추가] 앱으로 다시 돌아왔을 때 자동 새로고침
+  //    (30초 캐시 · 화면이 보일 때만 1번)
+  // ==========================================================
+
+  document.addEventListener("visibilitychange", function() {
+
+    if (document.visibilityState !== "visible") {
+      return;
+    }
+
+    if (!getToken()) {
+      return;
+    }
+
+    loadShippingCards({ fresh: false, auto: true });
+
+  });
+
+
+  // ==========================================================
   // ⭐ 카드 화면 만들기
   // ==========================================================
 
-  function renderCards(result) {
+  function renderCards(result, isFresh) {
 
     if (!result) {
       showError("응답이 없습니다.");
@@ -1000,8 +1095,30 @@
     });
 
 
-    document.getElementById("status").textContent =
+    // ⭐ v6.1 : 상태 문구 + 마지막 확인 시각
+    let statusText =
       "📦 납품요청일 기준 택배 " + rows.length + "건 (어제~내일)";
+
+    if (result.checkedAt) {
+      statusText += " · " + result.checkedAt + " 확인";
+    }
+
+    document.getElementById("status").textContent = statusText;
+
+
+    // ⭐ v6.1 : 실시간 확인 실패 경고 (실패할 때만 보임)
+    const liveWarnBox = document.getElementById("liveWarn");
+
+    if (liveWarnBox) {
+
+      if (result.liveWarning) {
+        liveWarnBox.textContent = result.liveWarning;
+        liveWarnBox.style.display = "block";
+      } else {
+        liveWarnBox.style.display = "none";
+      }
+
+    }
 
 
     const container = document.getElementById("cards");
@@ -1529,6 +1646,12 @@
 
   function showError(message) {
 
+    const liveWarnBox = document.getElementById("liveWarn");
+
+    if (liveWarnBox) {
+      liveWarnBox.style.display = "none";
+    }
+
     document.getElementById("status").textContent = "❌ 오류";
 
     document.getElementById("cards").innerHTML =
@@ -1561,6 +1684,7 @@
 </script>
 
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/v31edd6df95cf4e85bb4c19e7a9bdbcba1788362987495" integrity="sha512-iIg7k2xntmwu6/uSb5tpc/hySgZc4eoL31yB29W6tJFo2akwjPWcEqnCEdJvGexCL0KEQwVYv5BlowfhVz26hg==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
